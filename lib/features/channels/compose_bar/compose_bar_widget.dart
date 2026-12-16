@@ -840,6 +840,20 @@ class ComposeBar extends HookConsumerWidget {
       () => _retainAndQueueImages(context, attachments, images, queueImages),
     );
 
+    _useComposerFileDrop(
+      context: context,
+      ref: ref,
+      interactionLocked: interactionLocked,
+      draftKey: draftKey,
+      draftIdentity: draftIdentity,
+      attachments: attachments,
+      rejectsAttachment: rejectsAttachment,
+      voiceNote: voiceNoteRef,
+      uploadError: uploadError,
+      draftRevision: draftRevision,
+      prepare: prepare,
+    );
+
     final pasteClipboardImage = _useClipboardImage(
       context,
       ref,

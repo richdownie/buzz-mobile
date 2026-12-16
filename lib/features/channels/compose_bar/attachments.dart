@@ -464,6 +464,8 @@ Future<void> _deleteXFile(XFile file) async {
   } on FileSystemException {
     // Temporary files may already have been removed by the operating system.
   }
+  // A dropped file the draft couldn't adopt was used where native left it.
+  await releaseDropDirectory(path);
 }
 
 Future<void> _deleteOwnedAttachments(

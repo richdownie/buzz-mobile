@@ -1919,9 +1919,9 @@ void main() {
       expect(result, isNull);
     });
 
-    test('rejects videos over 100MB', () async {
-      // Create a temp file with 101MB of zeros.
-      final dir = await Directory.systemTemp.createTemp('video_size_test_');
+    test('rejects videos and images over 100MB before reading them', () async {
+      // A sparse 101MB file: reading it whole would show as a slow test.
+      final dir = await Directory.systemTemp.createTemp('media_size_test_');
       final file = File('${dir.path}/huge.mp4');
       final raf = await file.open(mode: FileMode.write);
       await raf.truncate(101 * 1024 * 1024);
@@ -1932,19 +1932,24 @@ void main() {
           baseUrl: 'https://relay.example',
           nsec: null,
           pickGalleryVideo: () async => XFile(file.path),
-          pickGalleryImage: () async => null,
+          pickGalleryImage: () async => XFile(file.path),
         );
 
-        await expectLater(
-          () => service.pickAndUploadVideo(),
-          throwsA(
-            isA<Exception>().having(
-              (e) => e.toString(),
-              'message',
-              contains('too large'),
+        for (final upload in [
+          service.pickAndUploadVideo,
+          service.pickAndUploadImage,
+        ]) {
+          await expectLater(
+            upload,
+            throwsA(
+              isA<Exception>().having(
+                (e) => e.toString(),
+                'message',
+                contains('too large'),
+              ),
             ),
-          ),
-        );
+          );
+        }
       } finally {
         await dir.delete(recursive: true);
       }

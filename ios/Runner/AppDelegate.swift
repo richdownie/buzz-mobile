@@ -72,6 +72,7 @@ import os.log
   private var nativeProfileTextEditorCoordinator: NativeProfileTextEditorCoordinator?
   private var identityFilePlugin: IdentityFilePlugin?
   private var photoLibrarySaver: PhotoLibrarySaver?
+  private var composerDropPlugin: ComposerDropPlugin?
   private var hostedHpkeChannel: FlutterMethodChannel?
   private var browserAuthBridge: BuzzBrowserAuthBridge?
   private var deviceTranscriptionPlugin: DeviceTranscriptionPlugin?
@@ -127,6 +128,7 @@ import os.log
     conversationMenu = nil
     identityFilePlugin = nil
     photoLibrarySaver = nil
+    composerDropPlugin = nil
     shareSuggestions = nil
     browserAuthBridge = nil
     deviceTranscriptionPlugin = nil
@@ -213,6 +215,7 @@ import os.log
     }
     shareSuggestions?.attach(messenger: messenger)
     QuickSendBridge.shared.attach(messenger: messenger)
+    composerDropPlugin = ComposerDropPlugin(messenger: messenger)
     browserAuthBridge = BuzzBrowserAuthBridge(messenger: messenger)
     hostedHpkeChannel = FlutterMethodChannel(name: "buzz/hosted_hpke", binaryMessenger: messenger)
     hostedHpkeChannel?.setMethodCallHandler { call, result in
@@ -483,6 +486,7 @@ import os.log
       messenger: messenger, parentViewController: controller)
     nativeProfileTextEditorCoordinator = NativeProfileTextEditorCoordinator(
       messenger: messenger, parentViewController: controller)
+    composerDropPlugin?.attach(to: controller)
   }
 
   private func detachCoordinators() {
@@ -497,6 +501,7 @@ import os.log
     nativeAddMembersSheetCoordinator = nil
     nativeConfirmationDialogCoordinator = nil
     nativeProfileTextEditorCoordinator = nil
+    composerDropPlugin?.detach()
   }
 
   func handleAgeSignalMethodCall(

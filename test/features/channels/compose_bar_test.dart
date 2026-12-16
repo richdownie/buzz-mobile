@@ -53,6 +53,7 @@ import 'package:buzz/features/channels/channel_management_provider.dart';
 import 'package:buzz/features/channels/timeline_message.dart';
 import 'package:buzz/features/channels/compose_bar.dart';
 import 'package:buzz/features/channels/queued_follow_up_row.dart';
+import 'package:buzz/features/channels/composer_file_drop.dart';
 import 'package:buzz/features/channels/mentions/mention_candidates_provider.dart';
 import 'package:buzz/features/channels/send_message_provider.dart';
 import 'package:buzz/features/channels/text_outbox_delivery.dart';
@@ -72,6 +73,7 @@ import 'package:buzz/shared/share/pending_share.dart';
 import 'package:buzz/shared/drafts/compose_drafts_provider.dart';
 import 'package:buzz/shared/drafts/draft_attachments.dart';
 import 'package:buzz/shared/outbox/text_outbox_store.dart';
+import 'package:buzz/shared/widgets/app_route_observer.dart';
 import 'package:buzz/shared/profile/user_cache_provider.dart';
 import 'package:buzz/shared/profile/user_profile.dart';
 import 'package:buzz/shared/theme/theme.dart';
@@ -279,6 +281,7 @@ Widget _buildComposeBar({
   bool prefillWholeLevel = false,
   List<Override> overrides = const [],
   Widget Function(Widget page)? wrapPage,
+  ComposerFileDrop? fileDrop,
 }) {
   final page = Scaffold(
     body: SafeArea(
@@ -317,6 +320,8 @@ Widget _buildComposeBar({
   return ProviderScope(
     overrides: [
       ...overrides,
+      if (fileDrop != null)
+        composerFileDropProvider.overrideWithValue(fileDrop),
       if (ownedAgents != null)
         ownedAgentDirectoryProvider.overrideWith((ref) async => ownedAgents),
       if (ownedAgentsUnknown)
@@ -6764,6 +6769,165 @@ void main() {
         expect(find.byTooltip('Remove attachment'), findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = previousPlatform;
+      }
+    });
+
+    testWidgets('iOS queues files dropped onto the visible composer only', (
+      tester,
+    ) async {
+      final previousPlatform = debugDefaultTargetPlatformOverride;
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final channel = MethodChannel(
+        'test/composer_drop_${identityHashCode(tester)}',
+      );
+      final targets = <Map<Object?, Object?>>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        targets.add(call.arguments as Map<Object?, Object?>);
+        return null;
+      });
+      final root = Directory.systemTemp.createTempSync('composer-drop-test');
+      // Native copies each file into composer-drops/<uuid>/<name>.
+      File nativeCopy(String name, List<int> bytes) {
+        final directory = Directory(
+          '${root.path}/composer-drops/${name.hashCode}',
+        )..createSync(recursive: true);
+        return File('${directory.path}/$name')..writeAsBytesSync(bytes);
+      }
+
+      Map<String, Object?> entry(File file, String mimeType) => {
+        'path': file.path,
+        'name': file.uri.pathSegments.last,
+        'mimeType': mimeType,
+      };
+      try {
+        final fileDrop = ComposerFileDrop(channel: channel);
+        // Conversations live in a nested navigator, as in the app.
+        final nestedObserver = appRouteObserver.createNestedObserver();
+        Widget composer({String? threadHeadId, bool nested = false}) =>
+            _buildComposeBar(
+              threadHeadId: threadHeadId,
+              wrapPage: !nested
+                  ? null
+                  : (page) => Navigator(
+                      observers: [nestedObserver],
+                      onGenerateRoute: (_) =>
+                          MaterialPageRoute<void>(builder: (_) => page),
+                    ),
+              uploadService: MediaUploadService(
+                baseUrl: 'https://relay.example',
+                nsec: nostr.Keys.generate().nsec,
+                pickGalleryVideo: () async => null,
+                pickGalleryImage: () async => null,
+              ),
+              fileDrop: fileDrop,
+              overrides: [
+                textOutboxDirectoryProvider.overrideWith(
+                  (_) async => Directory('${root.path}/outbox'),
+                ),
+              ],
+              onSend:
+                  (
+                    content,
+                    mentionPubkeys, {
+                    mediaTags = const <List<String>>[],
+                  }) async {},
+            );
+        await tester.pumpWidget(composer());
+        await tester.pump();
+        expect(targets.last, {'enabled': true, 'generation': 1});
+
+        // A drop that started under an older target is discarded.
+        final stale = nativeCopy('stale.pdf', [9]);
+        await tester.runAsync(
+          () => fileDrop.handleCall(
+            MethodCall('didDrop', {
+              'files': [entry(stale, 'application/pdf')],
+              'generation': 0,
+            }),
+          ),
+        );
+        await tester.pump();
+        expect(stale.existsSync(), isFalse);
+        expect(stale.parent.existsSync(), isFalse);
+        expect(find.byTooltip('Remove attachment'), findsNothing);
+
+        final pdf = nativeCopy('notes.pdf', [1, 2, 3]);
+        final png = nativeCopy('shot.png', _pngBytes);
+        await tester.runAsync(
+          () => fileDrop.handleCall(
+            MethodCall('didDrop', {
+              'files': [entry(pdf, 'application/pdf'), entry(png, 'image/png')],
+              'failures': 1,
+              'generation': 1,
+            }),
+          ),
+        );
+        await _pumpUntilUpload(
+          tester,
+          () => find.byTooltip('Remove attachment').evaluate().length == 2,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byTooltip('Remove attachment'), findsNWidgets(2));
+        expect(find.text('notes.pdf'), findsOneWidget);
+        expect(find.text('One dropped file could not be attached.'), findsOne);
+        // The copies moved into the draft's storage, leaving no drop behind.
+        await _pumpUntilUpload(
+          tester,
+          () => !pdf.parent.existsSync() && !png.parent.existsSync(),
+        );
+        expect(
+          Directory(
+            '${root.path}/outbox/drafts',
+          ).listSync(recursive: true).whereType<File>(),
+          hasLength(2),
+        );
+
+        // Moving the composer to another conversation starts a new
+        // generation, so a drop begun in the old one can't land here.
+        await tester.pumpWidget(composer(threadHeadId: 'thread-1'));
+        await tester.pump();
+        expect(targets.last, {'enabled': true, 'generation': 3});
+
+        // A route covering the composer withdraws it as a drop target,
+        // whether pushed on its own navigator or on the root one.
+        await tester.pumpWidget(
+          composer(threadHeadId: 'thread-1', nested: true),
+        );
+        await tester.pumpAndSettle();
+        expect(targets.last['enabled'], isTrue);
+        for (final root in [false, true]) {
+          final generation = targets.last['generation']! as int;
+          unawaited(
+            Navigator.of(
+              tester.element(find.byType(ComposeBar)),
+              rootNavigator: root,
+            ).push(MaterialPageRoute<void>(builder: (_) => const Scaffold())),
+          );
+          await tester.pumpAndSettle();
+          expect(targets.last, {
+            'enabled': false,
+            'generation': generation + 1,
+          });
+
+          Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+          await tester.pumpAndSettle();
+          expect(targets.last, {'enabled': true, 'generation': generation + 2});
+        }
+
+        final generation = targets.last['generation']! as int;
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        expect(targets.last, {'enabled': false, 'generation': generation + 1});
+      } finally {
+        debugDefaultTargetPlatformOverride = previousPlatform;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        );
+        root.deleteSync(recursive: true);
       }
     });
 

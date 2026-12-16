@@ -696,6 +696,10 @@ class MediaUploadService {
   }
 
   Future<_PreparedUploadImage> _prepareUploadImage(XFile pickedImage) async {
+    // Bound the read: a dropped or shared file can be any size.
+    if (await pickedImage.length() > _maxFileSizeBytes) {
+      throw Exception('Image is too large. Maximum is 100MB.');
+    }
     final bytes = await pickedImage.readAsBytes();
     final detectedMimeType = _tryDetectImageMimeType(bytes);
     if (detectedMimeType case final mimeType?) {
