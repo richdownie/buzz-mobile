@@ -496,6 +496,9 @@ class MediaUploadService {
   }
 
   /// Uploads [pickedFile] as a size-limited generic attachment.
+  ///
+  /// A HEIC/HEIF photo is transcoded to JPEG and uploaded as an inline image
+  /// without a filename, matching a photo picked from the gallery.
   Future<BlobDescriptor> uploadFile(
     XFile pickedFile, {
     ValueChanged<double>? onProgress,
@@ -512,6 +515,22 @@ class MediaUploadService {
       );
     }
     var bytes = await pickedFile.readAsBytes();
+    // HEIC/HEIF has no in-place metadata scrub, and the relay rejects its
+    // ISO-BMFF container on this path, so a camera photo picked from Files
+    // goes through the same JPEG transcode as Photos and posts as an image.
+    if (_looksLikeHeicOrHeif(bytes)) {
+      if (!_supportsNativeUploadImageProcessing()) {
+        throw Exception("HEIC photos can't be attached on this device.");
+      }
+      final preparedImage = await _prepareTranscodedUploadImage(bytes);
+      _throwIfCancelled(cancellationToken);
+      return _uploadPreparedBytes(
+        preparedImage.bytes,
+        mimeType: preparedImage.mimeType,
+        onProgress: onProgress,
+        cancellationToken: cancellationToken,
+      );
+    }
     // The relay validates a recognized image as an image even on this generic
     // path, so an image picked as a file (for example an Android screenshot,
     // which carries an eXIf chunk) must have its forbidden metadata removed.

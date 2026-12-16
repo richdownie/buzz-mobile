@@ -1369,6 +1369,54 @@ void main() {
         expect(uploadedBodies, isEmpty);
       });
 
+      test('transcodes a HEIC photo to an inline JPEG', () async {
+        Uint8List? transcodedInput;
+        final heicService = MediaUploadService(
+          baseUrl: 'https://relay.example',
+          nsec: nostr.Keys.generate().nsec,
+          httpClient: http_testing.MockClient((request) async {
+            uploadedBodies.add(request.bodyBytes);
+            expect(request.headers['Content-Type'], 'image/jpeg');
+            return http.Response(
+              jsonEncode({
+                'url': 'https://relay.example/media/photo.jpg',
+                'sha256': crypto.sha256.convert(request.bodyBytes).toString(),
+                'size': request.bodyBytes.length,
+                'type': 'image/jpeg',
+                'uploaded': 1,
+              }),
+              HttpStatus.ok,
+            );
+          }),
+          pickGalleryVideo: () async => null,
+          pickGalleryImage: () async => null,
+          transcodeImageToJpeg: (bytes) async {
+            transcodedInput = bytes;
+            return _jpegBytes;
+          },
+        );
+
+        // Named like a generic file so only the bytes identify it.
+        final descriptor = await heicService.uploadFile(
+          XFile.fromData(_heicBytes, name: 'IMG_0001'),
+        );
+
+        expect(transcodedInput, _heicBytes);
+        expect(uploadedBodies.single, _jpegBytes);
+        expect(descriptor.type, 'image/jpeg');
+        expect(descriptor.filename, isNull);
+      });
+
+      test('refuses a HEIC photo where it cannot be transcoded', () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+
+        await expectLater(
+          service.uploadFile(XFile.fromData(_heicBytes, name: 'photo.heic')),
+          throwsA(isA<Exception>()),
+        );
+        expect(uploadedBodies, isEmpty);
+      });
+
       test('strips mDCV and cLLI from a PNG without cICP', () async {
         final clean = png([ihdr, idat, iend]);
         final tagged = png([
