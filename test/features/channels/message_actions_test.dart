@@ -4,6 +4,7 @@ import 'package:buzz/shared/widgets/sheet_action_section.dart';
 import 'package:buzz/shared/widgets/ios_composition_layer.dart';
 import 'package:buzz/shared/widgets/app_list_card.dart';
 import 'dart:ui' as ui;
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:buzz/shared/custom_emoji/custom_emoji.dart';
@@ -21,6 +22,7 @@ import 'package:buzz/features/channels/channels_provider.dart';
 import 'package:buzz/features/channels/message_actions.dart';
 import 'package:buzz/features/channels/message_long_press_region.dart';
 import 'package:buzz/features/channels/message_reply_drag_target.dart';
+import 'package:buzz/shared/huddle/huddle_session.dart';
 import 'package:buzz/shared/read_state/read_state_provider.dart';
 import 'package:buzz/features/channels/thread_follows/thread_follows_provider.dart';
 import 'package:buzz/features/channels/timeline_message.dart';
@@ -42,6 +44,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/thread_ids.dart';
 
+part 'message_actions_read_aloud_tests.dart';
 part 'message_actions_row_rebuild_tests.dart';
 part 'message_actions_scroll_journeys.dart';
 part 'message_actions_test_helpers.dart';
@@ -51,6 +54,7 @@ const _channelId = 'chan-1';
 void main() {
   _messageActionsScrollTests();
   _messageActionsRowRebuildTests();
+  _messageActionsReadAloudTests();
   testWidgets(
     'quick reactions show selection, label controls, and remove our reaction',
     (tester) async {

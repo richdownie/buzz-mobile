@@ -73,6 +73,7 @@ import os.log
   private var browserAuthBridge: BuzzBrowserAuthBridge?
   private var deviceTranscriptionPlugin: DeviceTranscriptionPlugin?
   private var huddleMediaPlugin: HuddleMediaPlugin?
+  private var readAloudPlugin: ReadAloudPlugin?
 
   override func application(
     _ application: UIApplication,
@@ -227,6 +228,7 @@ import os.log
     }
     deviceTranscriptionPlugin = DeviceTranscriptionPlugin(messenger: messenger)
     huddleMediaPlugin = HuddleMediaPlugin(messenger: messenger)
+    readAloudPlugin = ReadAloudPlugin(messenger: messenger)
     if let registrar = engine.registrar(forPlugin: "BuzzIosNavigationBar") {
       registrar.register(ProfileGlobeFactory(messenger: messenger), withId: "buzz/profile_globe")
       registrar.register(ProfileFrameFactory(messenger: messenger), withId: "buzz/profile_frame")

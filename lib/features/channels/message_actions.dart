@@ -33,6 +33,7 @@ import 'compose_bar.dart';
 import '../../shared/emoji/emoji_picker.dart';
 import 'reaction_row.dart';
 import '../../shared/emoji/recent_emoji_provider.dart';
+import '../../shared/read_aloud/read_aloud.dart';
 import '../../shared/read_state/message_read_state.dart';
 import '../../shared/read_state/read_state_format.dart';
 import '../../shared/read_state/read_state_provider.dart';
@@ -43,6 +44,7 @@ import 'native_photo_zoom_preview.dart';
 import 'unread_badge/is_high_priority_event.dart';
 
 part 'message_actions/quick_reaction_row.dart';
+part 'message_actions/read_aloud_tile.dart';
 
 /// Preview length for reminder targets — matches desktop's
 /// `msg.body.slice(0, 100)`.
@@ -205,6 +207,11 @@ Future<void> showMessageActions({
                     ),
                     SheetActionSection(
                       children: [
+                        if (ReadAloudNotifier.isSupported)
+                          _ReadAloudTile(
+                            message: message,
+                            messenger: ScaffoldMessenger.maybeOf(context),
+                          ),
                         // Export: take the content out of the conversation.
                         ListTile(
                           leading: const AppListRowIcon(BuzzIcons.copy),

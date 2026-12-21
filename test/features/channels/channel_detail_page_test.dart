@@ -22199,7 +22199,13 @@ void main() {
           ),
         );
         expect(payload['titleEnabled'], isTrue);
-        expect(payload['actions'], isEmpty);
+        expect(
+          [
+            for (final action in payload['actions'] as List)
+              (action as Map)['label'],
+          ],
+          ['Voice mode'],
+        );
         const channel = MethodChannel('buzz/ios_navigation_bar/97');
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
           channel,

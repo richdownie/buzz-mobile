@@ -368,6 +368,7 @@ FrostedAppBar _useChannelAppBar(
   required List<NostrEvent>? huddleEvents,
   required String? voiceAgent,
   required Future<void> Function() openChannelDetails,
+  VoidCallback? openVoiceMode,
 }) {
   final openDetailsAction = useRef(openChannelDetails);
   openDetailsAction.value = openChannelDetails;
@@ -410,6 +411,12 @@ FrostedAppBar _useChannelAppBar(
     nativeTitleRefreshing: refreshing,
     onNativeTitlePressed: openDetails,
     nativeActions: [
+      if (openVoiceMode != null)
+        IosNavigationAction(
+          label: 'Voice mode',
+          symbol: 'headphones',
+          onPressed: openVoiceMode,
+        ),
       if (huddleEvents != null)
         _huddleNavigationAction(
           context,
@@ -466,6 +473,7 @@ FrostedAppBar _useChannelAppBar(
         centerTitle,
         headerIconColor,
         appBarTitleContentHeight,
+        openVoiceMode != null,
       ]);
   return stableHeader ?? buildHeader();
 }

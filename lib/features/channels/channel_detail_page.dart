@@ -116,6 +116,8 @@ import 'jump_to_latest_switcher.dart';
 import 'local_message_send_animation_provider.dart';
 import 'local_message_send_transition.dart';
 import 'mobile_huddle_controller.dart';
+import 'voice_mode/voice_mode_controller.dart';
+import 'voice_mode/voice_mode_sheet.dart';
 import 'dm_voice_agent_provider.dart';
 import 'message_actions.dart';
 import 'message_action_backdrop_state.dart';
@@ -783,6 +785,13 @@ class _ResolvedChannelDetailPage extends HookConsumerWidget {
           : null,
       voiceAgent: voiceAgent,
       openChannelDetails: openChannelDetails,
+      openVoiceMode:
+          VoiceModeNotifier.isSupported &&
+              showsComposer &&
+              !personalChat &&
+              !resolvedChannel.isForum
+          ? () => unawaited(showVoiceModeSheet(context, ref, resolvedChannel))
+          : null,
     );
     final composerDock = _useComposerDock(
       ref,
