@@ -42,7 +42,10 @@ class VoiceModeSheet extends HookConsumerWidget {
     final colors = context.colors;
     final (status, hint) = switch (voice.phase) {
       VoicePhase.off => ('Starting', null),
-      VoicePhase.listening => ('Listening', 'Talk, then pause to send'),
+      VoicePhase.listening => (
+        'Listening',
+        'Talk, then pause to send. Say "switch to" a channel to move',
+      ),
       VoicePhase.sending => ('Sending', null),
       VoicePhase.waiting => ('Waiting for a reply', 'Tap to talk again'),
       VoicePhase.speaking => ('Reading the reply', 'Tap to interrupt'),
@@ -78,6 +81,14 @@ class VoiceModeSheet extends HookConsumerWidget {
               textAlign: TextAlign.center,
             ),
           ),
+          if (voice.channelName case final name?) ...[
+            const SizedBox(height: Grid.half),
+            Text(
+              '#$name',
+              key: const ValueKey('voice-mode-channel'),
+              style: context.textTheme.bodyMedium,
+            ),
+          ],
           if (hint != null) ...[
             const SizedBox(height: Grid.half),
             Text(

@@ -12,9 +12,11 @@ import '../../../shared/relay/relay.dart';
 import '../../../shared/transcription/device_transcription.dart';
 import '../channel.dart';
 import '../channel_messages_provider.dart';
+import '../channels_provider.dart';
 import '../send_message_provider.dart';
 import '../thread_replies_provider.dart';
 import '../voice_note_recording.dart';
+import 'voice_channel_switch.dart';
 import 'voice_endpointer.dart';
 
 /// Where a spoken conversation is in its turn.
@@ -42,12 +44,16 @@ enum VoicePhase {
 class VoiceModeState {
   const VoiceModeState({
     this.channelId,
+    this.channelName,
     this.phase = VoicePhase.off,
     this.heard,
     this.error,
   });
 
   final String? channelId;
+
+  /// Name of the channel being talked to, shown and spoken on a switch.
+  final String? channelName;
   final VoicePhase phase;
 
   /// The user's last sent turn, shown so a mishearing is visible.
@@ -59,6 +65,7 @@ class VoiceModeState {
   VoiceModeState copyWith({VoicePhase? phase, String? heard, String? error}) =>
       VoiceModeState(
         channelId: channelId,
+        channelName: channelName,
         phase: phase ?? this.phase,
         heard: heard ?? this.heard,
         error: error,
@@ -152,7 +159,11 @@ class VoiceModeNotifier extends Notifier<VoiceModeState> {
     final session = _session;
     _channel = channel;
     _me = ref.read(myPubkeyProvider);
-    state = VoiceModeState(channelId: channel.id, phase: VoicePhase.listening);
+    state = VoiceModeState(
+      channelId: channel.id,
+      channelName: channel.name,
+      phase: VoicePhase.listening,
+    );
     if (ref.read(huddleSessionProvider).isInSession) {
       _fail(session, 'Leave the huddle to use voice mode');
       return;
@@ -292,6 +303,11 @@ class VoiceModeNotifier extends Notifier<VoiceModeState> {
       await stop();
       return;
     }
+    if (voiceSwitchTarget(text) case final target?) {
+      final strict = text.trim().toLowerCase().startsWith('switch');
+      if (await _switchChannel(session, target, strict: strict)) return;
+      if (session != _session) return;
+    }
     state = state.copyWith(phase: VoicePhase.sending, heard: text);
     try {
       await ref.read(voiceModeSendProvider)(_channel!, text, (eventId) {
@@ -315,6 +331,41 @@ class VoiceModeNotifier extends Notifier<VoiceModeState> {
     if (session != _session) return;
     state = state.copyWith(phase: VoicePhase.waiting);
     _drain(session);
+  }
+
+  /// Moves the conversation to another joined channel, said by name.
+  ///
+  /// False when [target] names no channel and the words should be sent as
+  /// an ordinary message ("go to bed"); only "switch to" always counts.
+  Future<bool> _switchChannel(
+    int session,
+    String target, {
+    required bool strict,
+  }) async {
+    final channels = ref.read(channelsProvider).value ?? const <Channel>[];
+    final match = matchVoiceChannel(target, channels);
+    if (match == null && !strict) return false;
+    if (match == null || match.id == _channel?.id) {
+      final line = match == null
+          ? 'I could not find a channel called $target.'
+          : 'You are already in ${match.name}.';
+      if (await _say(session, line)) await _listen(session);
+      return true;
+    }
+    final spoken = match.name.replaceAll(RegExp(r'[-_]+'), ' ');
+    if (await _say(session, 'Switching to $spoken.')) await start(match);
+    return true;
+  }
+
+  /// Speaks [line]; false when the user cut in or voice mode ended.
+  Future<bool> _say(int session, String line) async {
+    if (session != _session) return false;
+    _stopMicrophone();
+    state = state.copyWith(phase: VoicePhase.speaking);
+    await ref
+        .read(readAloudProvider.notifier)
+        .read('voice-mode-${clock.now().microsecondsSinceEpoch}', line);
+    return session == _session && state.phase == VoicePhase.speaking;
   }
 
   void _onEvents(int session, List<NostrEvent> events) {
