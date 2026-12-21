@@ -120,6 +120,11 @@ class VoiceModeNotifier extends Notifier<VoiceModeState> {
 
   int _session = 0;
   Channel? _channel;
+
+  /// The channel voice mode was last in, kept after it ends so closing the
+  /// sheet can open a channel switched to by voice.
+  Channel? get lastChannel => _lastChannel;
+  Channel? _lastChannel;
   String? _me;
   VoiceNoteRecorder? _recorder;
   StreamSubscription<double>? _levels;
@@ -158,6 +163,7 @@ class VoiceModeNotifier extends Notifier<VoiceModeState> {
     await stop();
     final session = _session;
     _channel = channel;
+    _lastChannel = channel;
     _me = ref.read(myPubkeyProvider);
     state = VoiceModeState(
       channelId: channel.id,

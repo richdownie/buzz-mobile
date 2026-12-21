@@ -8,10 +8,12 @@ import '../../../shared/theme/buzz_icons.dart';
 import '../../../shared/theme/theme.dart';
 import '../../../shared/widgets/modal_presentation.dart';
 import '../channel.dart';
+import '../open_conversation.dart';
 import 'voice_mode_controller.dart';
 import 'voice_picker_sheet.dart';
 
-/// Starts a spoken conversation in [channel]; closing the sheet ends it.
+/// Starts a spoken conversation in [channel]; closing the sheet ends it and
+/// opens the channel it ended in, when a voice switch moved it.
 Future<void> showVoiceModeSheet(
   BuildContext context,
   WidgetRef ref,
@@ -27,6 +29,15 @@ Future<void> showVoiceModeSheet(
     );
   } finally {
     await voice.stop();
+  }
+  // A voice "switch to" moved the conversation; land there, not back here.
+  final last = voice.lastChannel;
+  if (last != null && last.id != channel.id && context.mounted) {
+    await openConversation(
+      context,
+      ConversationTarget(channel: last),
+      replacing: true,
+    );
   }
 }
 
