@@ -69,10 +69,31 @@ class VoiceModeSheet extends HookConsumerWidget {
     final (icon, action) = switch (voice.phase) {
       VoicePhase.listening => (BuzzIcons.arrowUp, notifier.sendNow),
       VoicePhase.sending || VoicePhase.off => (BuzzIcons.mic, null),
+      // The mic is off while the agent works; show it paused.
+      VoicePhase.waiting => (BuzzIcons.pause, notifier.talk),
       _ => (BuzzIcons.mic, notifier.talk),
     };
     final listening = voice.phase == VoicePhase.listening;
-    final ringScale = listening ? 1 + level * 0.35 : 1.0;
+    final waiting = voice.phase == VoicePhase.waiting;
+    final pulse = useAnimationController(
+      duration: const Duration(milliseconds: 1400),
+    );
+    useEffect(() {
+      if (waiting) {
+        pulse.repeat(reverse: true);
+      } else {
+        pulse
+          ..stop()
+          ..value = 0;
+      }
+      return null;
+    }, [waiting]);
+    final breath = useAnimation(pulse);
+    final ringScale = listening
+        ? 1 + level * 0.35
+        : waiting
+        ? 1 + Curves.easeInOut.transform(breath) * 0.08
+        : 1.0;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         Grid.gutter,
@@ -130,6 +151,9 @@ class VoiceModeSheet extends HookConsumerWidget {
                           ? const CircularProgressIndicator()
                           : Icon(
                               icon,
+                              key: ValueKey(
+                                'voice-mode-icon-${voice.phase.name}',
+                              ),
                               size: Grid.md,
                               color: listening
                                   ? colors.onPrimary
