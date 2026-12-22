@@ -25,6 +25,9 @@ Future<void> showVoiceModeSheet(
     await showBuzzModalBottomSheet<void>(
       context: context,
       title: 'Voice mode',
+      // Sized to its content: the default half-screen cap cut off the Voice
+      // and End buttons once the spoken words were shown.
+      isScrollControlled: true,
       builder: (_) => const VoiceModeSheet(),
     );
   } finally {
