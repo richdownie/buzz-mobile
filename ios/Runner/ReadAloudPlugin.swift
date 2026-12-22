@@ -229,6 +229,12 @@ final class ReadAloudPlugin: NSObject, @preconcurrency AVSpeechSynthesizerDelega
     if let id = picks[speaker], let picked = AVSpeechSynthesisVoice(identifier: id) {
       return picked
     }
+    // A voice picked for everyone wins over the automatic per-speaker ones.
+    if let id = UserDefaults.standard.string(forKey: voiceKey),
+      let everyone = AVSpeechSynthesisVoice(identifier: id)
+    {
+      return everyone
+    }
     var auto = speakerVoices(speakerAutoKey)
     if let id = auto[speaker], let kept = AVSpeechSynthesisVoice(identifier: id) {
       return kept
