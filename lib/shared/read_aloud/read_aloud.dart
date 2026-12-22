@@ -54,7 +54,13 @@ class ReadAloudNotifier extends Notifier<String?> {
   }
 
   /// Completes when the message has been read, stopped or replaced.
-  Future<ReadAloudResult> read(String messageId, String markdown) async {
+  ///
+  /// [speaker] is who wrote it; each speaker keeps a voice of their own.
+  Future<ReadAloudResult> read(
+    String messageId,
+    String markdown, {
+    String? speaker,
+  }) async {
     if (ref.read(huddleSessionProvider).isInSession) {
       return ReadAloudResult.inCall;
     }
@@ -63,7 +69,10 @@ class ReadAloudNotifier extends Notifier<String?> {
     final request = ++_request;
     state = messageId;
     try {
-      await _channel.invokeMethod<void>('speak', {'text': text});
+      await _channel.invokeMethod<void>('speak', {
+        'text': text,
+        'speaker': ?speaker?.toLowerCase(),
+      });
       return ReadAloudResult.done;
     } on PlatformException catch (error) {
       debugPrint('read aloud failed: ${error.code}');
@@ -94,10 +103,16 @@ class ReadAloudNotifier extends Notifier<String?> {
   }
 
   /// Installed voices in the phone's language, best quality first.
-  static Future<List<ReadAloudVoice>> voices() async {
+  ///
+  /// With [speaker], the marked voice is the one picked for that speaker.
+  static Future<List<ReadAloudVoice>> voices({String? speaker}) async {
     if (!isSupported) return const [];
     try {
-      final list = await _channel.invokeListMethod<Object?>('voices') ?? [];
+      final list =
+          await _channel.invokeListMethod<Object?>('voices', {
+            'speaker': ?speaker?.toLowerCase(),
+          }) ??
+          [];
       return [
         for (final item in list)
           if (item is Map) ReadAloudVoice.fromMap(item),
@@ -109,9 +124,14 @@ class ReadAloudNotifier extends Notifier<String?> {
   }
 
   /// Saves the voice to read with; null goes back to the automatic pick.
-  static Future<void> setVoice(String? id) async {
+  ///
+  /// With [speaker], the voice is for that speaker alone.
+  static Future<void> setVoice(String? id, {String? speaker}) async {
     try {
-      await _channel.invokeMethod<void>('setVoice', {'id': id ?? ''});
+      await _channel.invokeMethod<void>('setVoice', {
+        'id': id ?? '',
+        'speaker': ?speaker?.toLowerCase(),
+      });
     } on PlatformException catch (error) {
       debugPrint('read aloud set voice failed: ${error.code}');
     }

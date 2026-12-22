@@ -433,7 +433,7 @@ class VoiceModeNotifier extends Notifier<VoiceModeState> {
         state = state.copyWith(phase: VoicePhase.speaking);
         final result = await ref
             .read(readAloudProvider.notifier)
-            .read(event.id, event.content);
+            .read(event.id, event.content, speaker: event.pubkey);
         if (session != _session || state.phase != VoicePhase.speaking) {
           return;
         }

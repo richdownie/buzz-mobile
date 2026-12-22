@@ -25,16 +25,24 @@ final class ReadAloudPlugin: NSObject, @preconcurrency AVSpeechSynthesizerDelega
           result(FlutterError(code: "arguments", message: "Missing text.", details: nil))
           return
         }
-        speak(text, reply: result)
+        let speaker = (call.arguments as? [String: Any])?["speaker"] as? String ?? ""
+        speak(text, speaker: speaker, reply: result)
       case "stop":
         stop()
         result(nil)
       case "voices":
-        result(Self.voiceList())
+        let speaker = (call.arguments as? [String: Any])?["speaker"] as? String ?? ""
+        result(Self.voiceList(speaker: speaker))
       case "setVoice":
         // Empty id goes back to the automatic pick.
         let id = (call.arguments as? [String: Any])?["id"] as? String ?? ""
-        if id.isEmpty {
+        let speaker = (call.arguments as? [String: Any])?["speaker"] as? String ?? ""
+        if !speaker.isEmpty {
+          // One speaker's own voice; the rest keep theirs.
+          var picks = Self.speakerVoices(Self.speakerPickKey)
+          picks[speaker] = id.isEmpty ? nil : id
+          UserDefaults.standard.set(picks, forKey: Self.speakerPickKey)
+        } else if id.isEmpty {
           UserDefaults.standard.removeObject(forKey: Self.voiceKey)
         } else {
           UserDefaults.standard.set(id, forKey: Self.voiceKey)
@@ -71,7 +79,7 @@ final class ReadAloudPlugin: NSObject, @preconcurrency AVSpeechSynthesizerDelega
     if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
   }
 
-  private func speak(_ text: String, reply: @escaping FlutterResult) {
+  private func speak(_ text: String, speaker: String, reply: @escaping FlutterResult) {
     stopTone()
     completeCurrent()
     synthesizer.stopSpeaking(at: .immediate)
@@ -84,7 +92,7 @@ final class ReadAloudPlugin: NSObject, @preconcurrency AVSpeechSynthesizerDelega
       return
     }
     let next = AVSpeechUtterance(string: text)
-    next.voice = Self.bestVoice()
+    next.voice = speaker.isEmpty ? Self.bestVoice() : Self.voice(for: speaker)
     utterance = next
     self.reply = reply
     synthesizer.speak(next)
@@ -177,9 +185,12 @@ final class ReadAloudPlugin: NSObject, @preconcurrency AVSpeechSynthesizerDelega
   private static let voiceKey = "buzz.readAloud.voice"
 
   /// Voices in the phone's language, best quality first, with the saved choice marked.
-  private static func voiceList() -> [[String: Any]] {
+  private static func voiceList(speaker: String) -> [[String: Any]] {
     let prefix = String(AVSpeechSynthesisVoice.currentLanguageCode().prefix(2))
-    let chosen = UserDefaults.standard.string(forKey: voiceKey)
+    let chosen =
+      speaker.isEmpty
+      ? UserDefaults.standard.string(forKey: voiceKey)
+      : speakerVoices(speakerPickKey)[speaker]
     return AVSpeechSynthesisVoice.speechVoices()
       .filter { $0.language.hasPrefix(prefix) }
       .sorted {
@@ -202,6 +213,43 @@ final class ReadAloudPlugin: NSObject, @preconcurrency AVSpeechSynthesizerDelega
           "selected": voice.identifier == chosen,
         ]
       }
+  }
+
+  private static let speakerPickKey = "buzz.readAloud.speakerVoices"
+  private static let speakerAutoKey = "buzz.readAloud.speakerAutoVoices"
+
+  private static func speakerVoices(_ key: String) -> [String: String] {
+    UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+  }
+
+  /// The voice picked for this speaker, else one kept for them so each
+  /// speaker in a conversation sounds different.
+  private static func voice(for speaker: String) -> AVSpeechSynthesisVoice? {
+    let picks = speakerVoices(speakerPickKey)
+    if let id = picks[speaker], let picked = AVSpeechSynthesisVoice(identifier: id) {
+      return picked
+    }
+    var auto = speakerVoices(speakerAutoKey)
+    if let id = auto[speaker], let kept = AVSpeechSynthesisVoice(identifier: id) {
+      return kept
+    }
+    let fallback = bestVoice()
+    let prefix = String(AVSpeechSynthesisVoice.currentLanguageCode().prefix(2))
+    var taken = Set(picks.values).union(auto.filter { $0.key != speaker }.values)
+    if let fallback { taken.insert(fallback.identifier) }
+    // Natural voices only: the compact ones sound choppy.
+    let free = AVSpeechSynthesisVoice.speechVoices()
+      .filter { $0.language.hasPrefix(prefix) && $0.quality != .default }
+      .filter { !taken.contains($0.identifier) }
+      .sorted {
+        $0.quality.rawValue != $1.quality.rawValue
+          ? $0.quality.rawValue > $1.quality.rawValue
+          : $0.name < $1.name
+      }
+    guard let next = free.first else { return fallback }
+    auto[speaker] = next.identifier
+    UserDefaults.standard.set(auto, forKey: speakerAutoKey)
+    return next
   }
 
   /// The voice picked in voice mode, else a downloaded Premium or Enhanced voice.

@@ -184,7 +184,10 @@ class VoiceModeSheet extends HookConsumerWidget {
             children: [
               TextButton(
                 key: const ValueKey('voice-mode-voice'),
-                onPressed: () => showVoicePickerSheet(context),
+                onPressed: () => showVoicePickerSheet(
+                  context,
+                  channelId: notifier.lastChannel?.id,
+                ),
                 child: const Text('Voice'),
               ),
               TextButton(
