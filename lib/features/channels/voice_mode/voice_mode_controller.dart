@@ -7,10 +7,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../shared/huddle/huddle_session.dart';
 import '../../../shared/read_aloud/read_aloud.dart';
+import '../../../shared/profile/user_cache_provider.dart';
 import '../../../shared/read_aloud/speech_text.dart';
 import '../../../shared/relay/relay.dart';
 import '../../../shared/transcription/device_transcription.dart';
 import '../channel.dart';
+import '../channel_management_provider.dart';
 import '../channel_messages_provider.dart';
 import '../channels_provider.dart';
 import '../send_message_provider.dart';
@@ -18,6 +20,7 @@ import '../thread_replies_provider.dart';
 import '../voice_note_recording.dart';
 import 'voice_channel_switch.dart';
 import 'voice_endpointer.dart';
+import 'voice_mentions.dart';
 
 /// Where a spoken conversation is in its turn.
 enum VoicePhase {
@@ -314,6 +317,8 @@ class VoiceModeNotifier extends Notifier<VoiceModeState> {
       if (await _switchChannel(session, target, strict: strict)) return;
       if (session != _session) return;
     }
+    text = voiceMentionText(text, await _memberNames(_channel!.id));
+    if (session != _session) return;
     state = state.copyWith(phase: VoicePhase.sending, heard: text);
     try {
       await ref.read(voiceModeSendProvider)(_channel!, text, (eventId) {
@@ -337,6 +342,22 @@ class VoiceModeNotifier extends Notifier<VoiceModeState> {
     if (session != _session) return;
     state = state.copyWith(phase: VoicePhase.waiting);
     _drain(session);
+  }
+
+  /// Display names of the channel's members, for spoken call-outs.
+  Future<List<String>> _memberNames(String channelId) async {
+    try {
+      final members = await ref.read(channelMembersProvider(channelId).future);
+      final cache = ref.read(userCacheProvider);
+      return [
+        for (final member in members)
+          ?(cache[member.pubkey.toLowerCase()]?.displayName ??
+              member.displayName),
+      ];
+    } catch (error) {
+      debugPrint('voice mode member names failed: $error');
+      return const [];
+    }
   }
 
   /// Moves the conversation to another joined channel, said by name.
